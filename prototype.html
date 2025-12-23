@@ -1,0 +1,920 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>UTM AI Teaching Assistant - Offline Prototype</title>
+  <style>
+    :root{
+      --bg:#ffffff;
+      --text:#0b0b0b;
+      --muted:rgba(0,0,0,.65);
+      --border:rgba(0,0,0,.12);
+      --shadow:0 10px 24px rgba(0,0,0,.06);
+      --radius:14px;
+      --btnRadius:12px;
+    }
+    *{ box-sizing:border-box; }
+    body{
+      margin:0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Noto Sans", sans-serif;
+      color:var(--text);
+      background:var(--bg);
+    }
+    a{ color:inherit; }
+    .wrap{
+      max-width: 900px;
+      margin: 22px auto;
+      padding: 16px;
+    }
+    .topbar{
+      display:flex;
+      justify-content:space-between;
+      align-items:baseline;
+      gap:12px;
+      flex-wrap:wrap;
+    }
+    .brand{
+      font-size: 34px;
+      font-weight: 900;
+      letter-spacing:.2px;
+    }
+    .nav{
+      display:flex;
+      gap:12px;
+      flex-wrap:wrap;
+      font-size:13px;
+      opacity:.9;
+    }
+    .nav a{
+      text-decoration:none;
+      border-bottom:1px solid transparent;
+    }
+    .nav a:hover{
+      border-bottom:1px solid rgba(0,0,0,.35);
+    }
+
+    .card{
+      border:1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 14px;
+      background:#fff;
+    }
+    .grid{ display:grid; gap:12px; }
+    .grid2{
+      display:grid;
+      grid-template-columns: 1fr 1fr;
+      gap:12px;
+    }
+    @media (max-width: 720px){
+      .grid2{ grid-template-columns: 1fr; }
+      .brand{ font-size:28px; }
+    }
+
+    input, select, textarea{
+      width:100%;
+      padding:12px;
+      border-radius:12px;
+      border:1px solid var(--border);
+      outline:none;
+      font-size:14px;
+      background:white;
+    }
+    textarea{ min-height: 90px; resize: vertical; }
+
+    .btnRow{ display:flex; gap:10px; flex-wrap:wrap; }
+    button{
+      padding: 10px 12px;
+      border-radius: var(--btnRadius);
+      border:1px solid var(--border);
+      background:#fff;
+      cursor:pointer;
+      font-size:14px;
+    }
+    button.primary{ background:#0b0b0b; color:white; }
+    button.pill{ border-radius:999px; font-size:13px; }
+    button:disabled{ opacity:.6; cursor:not-allowed; }
+
+    .muted{ color:var(--muted); }
+    .danger{ color:#b91c1c; }
+
+    .row{
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:12px;
+    }
+    .clickRow{
+      cursor:pointer;
+      transition: transform .05s ease;
+    }
+    .clickRow:active{ transform: scale(.995); }
+
+    .badge{
+      padding:6px 10px;
+      border-radius:999px;
+      font-size:12px;
+      font-weight:800;
+      height:fit-content;
+      border:1px solid rgba(0,0,0,.08);
+      user-select:none;
+      white-space:nowrap;
+    }
+    .bHigh{ background:rgba(220,38,38,.12); color:#b91c1c; }
+    .bMed{ background:rgba(234,179,8,.18); color:#92400e; }
+    .bLow{ background:rgba(34,197,94,.14); color:#166534; }
+
+    .h2{ font-size: 24px; font-weight: 900; margin:0; }
+    .h3{ font-size: 18px; font-weight: 900; margin: 10px 0 0; }
+
+    .list{ margin:0; padding-left:18px; }
+    .list li{ margin: 6px 0; }
+
+    .chatBox{
+      height: 420px;
+      overflow:auto;
+      padding: 12px;
+      border-radius: var(--radius);
+      border:1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+    .bubbleRow{ display:flex; margin-bottom: 10px; }
+    .bubbleRow.user{ justify-content:flex-end; }
+    .bubble{
+      max-width: 85%;
+      white-space: pre-wrap;
+      padding: 10px 12px;
+      border-radius: 14px;
+      border:1px solid var(--border);
+      background:#fff;
+      color:#0b0b0b;
+    }
+    .bubble.user{ background:#0b0b0b; color:#fff; }
+    .hr{ height:1px; background: rgba(0,0,0,.08); margin: 10px 0; }
+    .tiny{ font-size:12px; opacity:.75; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="brand">UTM AI Teaching Assistant</div>
+      <div class="nav" id="nav"></div>
+    </div>
+
+    <div id="app" style="margin-top:14px;"></div>
+  </div>
+
+<script>
+/**
+ * Offline, single-file prototype:
+ * - No Node.js, no npm, no server, no plugins.
+ * - Works by opening this HTML file in a browser.
+ * - Uses localStorage for demo data + session.
+ */
+
+/* =========================
+ * 0) Demo Data
+ * ========================= */
+const DB_KEY = "utm_ai_ta_demo_db_v1";
+const SESSION_KEY = "utm_ai_ta_session_v1";
+
+function defaultDB(){
+  return {
+    threshold: 50,
+    students: [{ id:"S1", name:"Student One" }],
+    courses: [{ id:"C1", name:"Machine Learning" }],
+    topics: [
+      { id:"T1", courseId:"C1", name:"ML_Regression" },
+      { id:"T2", courseId:"C1", name:"ML_Classification" },
+      { id:"T3", courseId:"C1", name:"Overfitting" }
+    ],
+    scores: [
+      { studentId:"S1", topicId:"T1", score:40, at:"2025-12-01" },
+      { studentId:"S1", topicId:"T2", score:62, at:"2025-12-05" },
+      { studentId:"S1", topicId:"T3", score:48, at:"2025-12-10" }
+    ],
+    resources: [
+      { topicId:"T1", items:[
+        { title:"Lecture Notes: Linear Regression", type:"notes" },
+        { title:"Video: Gradient Descent Intuition", type:"video" },
+        { title:"Practice: Regression Exercises Set A", type:"practice" }
+      ]},
+      { topicId:"T3", items:[
+        { title:"Notes: Bias-Variance Tradeoff", type:"notes" },
+        { title:"Practice: Regularization Questions", type:"practice" }
+      ]}
+    ],
+    chat: { "S1": [] }
+  };
+}
+
+function loadDB(){
+  try{
+    const raw = localStorage.getItem(DB_KEY);
+    if(!raw){
+      const db = defaultDB();
+      localStorage.setItem(DB_KEY, JSON.stringify(db));
+      return db;
+    }
+    return JSON.parse(raw);
+  }catch{
+    const db = defaultDB();
+    localStorage.setItem(DB_KEY, JSON.stringify(db));
+    return db;
+  }
+}
+function saveDB(db){ localStorage.setItem(DB_KEY, JSON.stringify(db)); }
+
+function getSession(){
+  try{
+    const raw = localStorage.getItem(SESSION_KEY);
+    return raw ? JSON.parse(raw) : null;
+  }catch{ return null; }
+}
+function setSession(sess){ localStorage.setItem(SESSION_KEY, JSON.stringify(sess)); }
+function clearSession(){ localStorage.removeItem(SESSION_KEY); }
+
+/* =========================
+ * 1) Knowledge Rules (KB)
+ * =========================
+ * LowScore(x) ∧ Score(S,T,x) → WeakTopic(S,T)
+ * ∃T WeakTopic(S,T) → NeedStudyPlan(S)
+ * WeakTopic(T) → RecommendResource(T)
+ */
+function lowScore(x, threshold){ return x < threshold; }
+
+function inferWeakTopics(db, studentId){
+  const tMap = new Map(db.topics.map(t => [t.id, t]));
+  const ws = [];
+  for(const sc of db.scores.filter(r => r.studentId === studentId)){
+    if(lowScore(sc.score, db.threshold)){
+      const t = tMap.get(sc.topicId);
+      ws.push({
+        topicId: sc.topicId,
+        topicName: t ? t.name : sc.topicId,
+        score: sc.score,
+        severity: sc.score < 35 ? "High" : (sc.score < db.threshold ? "Medium" : "Low")
+      });
+    }
+  }
+  ws.sort((a,b)=> a.score - b.score);
+  return ws;
+}
+
+function needStudyPlan(db, studentId){
+  return inferWeakTopics(db, studentId).length > 0;
+}
+
+function recommendResources(db, topicId){
+  return (db.resources.find(r => r.topicId === topicId)?.items) || [];
+}
+
+function topicTrend(db, studentId, topicId){
+  return db.scores
+    .filter(r => r.studentId === studentId && r.topicId === topicId)
+    .slice()
+    .sort((a,b)=> String(a.at).localeCompare(String(b.at)));
+}
+
+function generateStudyPlan(db, studentId, days){
+  const weak = inferWeakTopics(db, studentId);
+  const plan = [];
+  const focus = weak.slice(0, Math.min(2, weak.length));
+  for(let d=1; d<=days; d++){
+    const t = focus[(d-1) % Math.max(1, focus.length)];
+    if(!t) break;
+    plan.push({
+      day: d,
+      topicId: t.topicId,
+      title: `Revise ${t.topicName}`,
+      estMinutes: 40,
+      tasks: [
+        { label:"Read notes (15min)", done:false },
+        { label:"Watch 1 short video (10min)", done:false },
+        { label:"Do 5 practice questions (15min)", done:false }
+      ]
+    });
+  }
+  return { required: needStudyPlan(db, studentId), weakTopics: weak, days, plan };
+}
+
+/* =========================
+ * 2) Simple Offline Chatbot
+ * ========================= */
+function chatbotReply(db, studentId, message){
+  const text = String(message || "").toLowerCase();
+  const weak = inferWeakTopics(db, studentId);
+
+  if(text.includes("weak") || text.includes("weakness")){
+    if(weak.length === 0) return "No obvious weak topics detected. Keep up the good work!";
+    const top = weak[0];
+    return `Your weakest topic is ${top.topicName} (score=${top.score}, severity=${top.severity}). Would you like a study plan or resource recommendations for it?`;
+  }
+
+  if(text.includes("plan") || text.includes("study plan")){
+    const sp = generateStudyPlan(db, studentId, 7);
+    if(!sp.required) return "You do not strictly need a study plan right now. If you want to improve a specific topic, I can generate a custom plan.";
+    const focus = sp.weakTopics.slice(0,2).map(x=>x.topicName).join(", ");
+    return `A 7-day study plan has been generated focusing on: ${focus}. Please check the Study Plan page and tick tasks as you complete them.`;
+  }
+
+  const hit = db.topics.find(t => text.includes(String(t.name).toLowerCase()));
+  if(hit){
+    const rs = recommendResources(db, hit.id);
+    if(rs.length === 0) return `No resources found for ${hit.name} in this demo dataset. Try reviewing your lecture notes and doing 5 practice questions first.`;
+    return `Recommended resources for ${hit.name}:\n- ${rs.map(x=>x.title).join("\n- ")}`;
+  }
+
+  return "I can help you with: (1) weak topics, (2) study plan, (3) topic resources. Try: 'weak topics', 'study plan', or 'recommend ML_Regression resources'.";
+}
+
+/* =========================
+ * 3) Hash Router (No framework)
+ * =========================
+ * #/login
+ * #/dashboard
+ * #/weakness
+ * #/topic?id=T1
+ * #/plan?days=7
+ * #/chat?q=...
+ */
+function parseHash(){
+  const raw = location.hash || "#/login";
+  const [pathPart, queryPart] = raw.split("?");
+  const path = pathPart.replace("#", "") || "/login";
+  const q = new URLSearchParams(queryPart || "");
+  return { path, q };
+}
+function navTo(hash){ location.hash = hash; }
+function ensureAuthed(){ const sess = getSession(); return sess && sess.studentId; }
+
+function badgeClass(sev){
+  if(sev === "High") return "badge bHigh";
+  if(sev === "Medium") return "badge bMed";
+  return "badge bLow";
+}
+
+/* =========================
+ * 4) Render navigation
+ * ========================= */
+function renderNav(){
+  const nav = document.getElementById("nav");
+  const authed = !!ensureAuthed();
+  if(!authed){
+    nav.innerHTML = `<a href="#/login">Login</a>`;
+    return;
+  }
+  nav.innerHTML = `
+    <a href="#/dashboard">Dashboard</a>
+    <a href="#/weakness">Weakness</a>
+    <a href="#/plan">Study Plan</a>
+    <a href="#/chat">Chatbot</a>
+    <a href="#" id="logoutLink" class="danger">Log out</a>
+  `;
+  document.getElementById("logoutLink").onclick = (e) => {
+    e.preventDefault();
+    clearSession();
+    renderNav();
+    navTo("#/login");
+  };
+}
+
+/* =========================
+ * 5) Render pages
+ * ========================= */
+function render(){
+  renderNav();
+  const app = document.getElementById("app");
+  const db = loadDB();
+  const sess = getSession();
+  const { path, q } = parseHash();
+
+  // Route guard
+  if(path !== "/login" && !ensureAuthed()){
+    navTo("#/login");
+    return;
+  }
+
+  // LOGIN
+  if(path === "/login"){
+    app.innerHTML = `
+      <div class="card">
+        <div class="h2">Authentication</div>
+        <div class="muted" style="margin-top:6px;">
+          Demo login: enter any username/password. This prototype works fully offline (no server).
+        </div>
+        <div class="grid" style="margin-top:12px;">
+          <div>
+            <div class="tiny muted">Username</div>
+            <input id="u" placeholder="e.g., student01" />
+          </div>
+          <div>
+            <div class="tiny muted">Password</div>
+            <input id="p" type="password" placeholder="••••••" />
+          </div>
+          <button class="primary" id="loginBtn">Log in</button>
+          <div class="tiny muted">
+            Note: This is a prototype. Authentication can later be replaced with UTM SSO / authorization popups.
+          </div>
+        </div>
+      </div>
+    `;
+    document.getElementById("loginBtn").onclick = () => {
+      const u = document.getElementById("u").value.trim();
+      const studentId = "S1";
+      setSession({ token: "offline-demo-token", studentId, name: u || "Student One" });
+      const db2 = loadDB();
+      if(!db2.chat[studentId]) db2.chat[studentId] = [];
+      saveDB(db2);
+      navTo("#/dashboard");
+    };
+    return;
+  }
+
+  // DASHBOARD
+  if(path === "/dashboard"){
+    const studentId = sess.studentId;
+    const weak = inferWeakTopics(db, studentId);
+    const gpaMock = 3.20;
+
+    app.innerHTML = `
+      <div class="card">
+        <div class="row">
+          <div>
+            <div class="h2">Dashboard</div>
+            <div class="muted tiny" style="margin-top:6px;">
+              Quick navigation: Weak Topics · Study Plan · Chatbot
+            </div>
+          </div>
+          <div class="tiny muted">Student: <b>${escapeHtml(sess.name || "Student")}</b></div>
+        </div>
+
+        <div class="grid2" style="margin-top:12px;">
+          <div class="card">
+            <div class="tiny muted">Current GPA (mock)</div>
+            <div style="font-size:28px;font-weight:900;">${gpaMock.toFixed(2)}</div>
+          </div>
+          <div class="card">
+            <div class="tiny muted">Weak topics</div>
+            <div style="font-size:28px;font-weight:900;">${weak.length}</div>
+          </div>
+        </div>
+
+        <div class="btnRow" style="margin-top:12px;">
+          <button class="primary" onclick="navTo('#/weakness')">View Weak Topics</button>
+          <button class="primary" onclick="navTo('#/plan')">Generate Study Plan</button>
+          <button class="primary" onclick="navTo('#/chat')">Ask AI Tutor</button>
+        </div>
+      </div>
+
+      <div style="margin-top:12px;" class="card">
+        <div class="h3">Weakness Preview</div>
+        <div class="muted tiny" style="margin-top:6px;">(Click an item to open Topic Detail)</div>
+        <div class="hr"></div>
+        <div id="weakPreview"></div>
+      </div>
+    `;
+
+    const wp = document.getElementById("weakPreview");
+    if(weak.length === 0){
+      wp.innerHTML = `<div class="muted">No weak topics detected.</div>`;
+    }else{
+      wp.innerHTML = weak.slice(0,3).map(w => `
+        <div class="card row clickRow" onclick="navTo('#/topic?id=${encodeURIComponent(w.topicId)}')">
+          <div>
+            <div style="font-weight:900;">${escapeHtml(w.topicName)}</div>
+            <div class="tiny muted">Score: ${w.score}</div>
+          </div>
+          <span class="${badgeClass(w.severity)}">${w.severity}</span>
+        </div>
+      `).join("");
+    }
+    return;
+  }
+
+  // WEAKNESS
+  if(path === "/weakness"){
+    const studentId = sess.studentId;
+    const weakAll = inferWeakTopics(db, studentId);
+
+    app.innerHTML = `
+      <div class="card">
+        <div class="row">
+          <div>
+            <div class="h2">Weakness Analysis</div>
+            <div class="tiny muted" style="margin-top:6px;">
+              Course filter · severity level · click to view topic details
+            </div>
+          </div>
+          <div class="btnRow">
+            <button onclick="navTo('#/dashboard')">Back</button>
+            <button class="primary" onclick="navTo('#/chat?q=' + encodeURIComponent('weak topics'))">Ask Tutor</button>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:12px;">
+          <div class="tiny muted">Filter by course</div>
+          <select id="courseSel" style="margin-top:8px;">
+            <option value="">All courses</option>
+            ${db.courses.map(c => `<option value="${escapeAttr(c.id)}">${escapeHtml(c.name)}</option>`).join("")}
+          </select>
+        </div>
+
+        <div class="h3" style="margin-top:12px;">Weak Topics</div>
+        <div class="hr"></div>
+        <div id="weakList"></div>
+
+        <div class="btnRow" style="margin-top:12px;">
+          <button class="primary" onclick="navTo('#/plan')">Generate Study Plan</button>
+          <button onclick="navTo('#/chat')">Go to Chatbot</button>
+        </div>
+      </div>
+    `;
+
+    const courseSel = document.getElementById("courseSel");
+    const list = document.getElementById("weakList");
+
+    function renderWeak(){
+      const cid = courseSel.value;
+      let weak = weakAll.slice();
+      if(cid){
+        const topicIds = db.topics.filter(t => t.courseId === cid).map(t => t.id);
+        weak = weak.filter(w => topicIds.includes(w.topicId));
+      }
+      if(weak.length === 0){
+        list.innerHTML = `<div class="muted">No weak topics under this filter.</div>`;
+        return;
+      }
+      list.innerHTML = weak.map(w => `
+        <div class="card row clickRow" onclick="navTo('#/topic?id=${encodeURIComponent(w.topicId)}')">
+          <div>
+            <div style="font-weight:900;">${escapeHtml(w.topicName)}</div>
+            <div class="tiny muted">Score: ${w.score}</div>
+          </div>
+          <span class="${badgeClass(w.severity)}">${w.severity}</span>
+        </div>
+      `).join("");
+    }
+    courseSel.onchange = renderWeak;
+    renderWeak();
+    return;
+  }
+
+  // TOPIC DETAIL
+  if(path === "/topic"){
+    const studentId = sess.studentId;
+    const topicId = q.get("id") || "";
+    const t = db.topics.find(x => x.id === topicId);
+    if(!t){
+      app.innerHTML = `
+        <div class="card">
+          <div class="danger">Topic not found: ${escapeHtml(topicId)}</div>
+          <div class="btnRow" style="margin-top:12px;"><button onclick="navTo('#/weakness')">Back</button></div>
+        </div>`;
+      return;
+    }
+
+    const trend = topicTrend(db, studentId, topicId);
+    const resources = recommendResources(db, topicId);
+    const errorPatternsMock = [
+      "Common wrong formula usage",
+      "Misconception about assumptions"
+    ];
+
+    app.innerHTML = `
+      <div class="card">
+        <div class="row">
+          <div>
+            <div class="h2">Topic Detail</div>
+            <div style="font-size:22px;font-weight:900;margin-top:6px;">${escapeHtml(t.name)}</div>
+          </div>
+          <div class="btnRow">
+            <button onclick="navTo('#/weakness')">Back</button>
+            <button class="primary" onclick="navTo('#/plan')">Generate Study Plan</button>
+            <button onclick="navTo('#/chat?q=' + encodeURIComponent('Explain ${t.name} and give 3 practice questions.'))">
+              Ask Tutor
+            </button>
+          </div>
+        </div>
+
+        <div class="grid" style="margin-top:12px;">
+          <div class="card">
+            <div class="h3">Trend</div>
+            ${trend.length ? `
+              <ul class="list">
+                ${trend.map(x => `<li><b>${x.score}</b> <span class="tiny muted">@ ${escapeHtml(x.at)}</span></li>`).join("")}
+              </ul>
+            ` : `<div class="muted">No trend history found.</div>`}
+            <div class="tiny muted" style="margin-top:8px;">
+              (Prototype: list view instead of a chart.)
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="h3">Common Error Patterns</div>
+            <ul class="list">${errorPatternsMock.map(x => `<li>${escapeHtml(x)}</li>`).join("")}</ul>
+          </div>
+
+          <div class="card">
+            <div class="h3">Recommended Resources</div>
+            ${resources.length ? `
+              <ul class="list">
+                ${resources.map(r => `<li><b>${escapeHtml(r.title)}</b> <span class="tiny muted">(${escapeHtml(r.type)})</span></li>`).join("")}
+              </ul>
+            ` : `<div class="muted">No resource item available in this demo dataset.</div>`}
+            <div class="btnRow" style="margin-top:10px;">
+              <button class="pill" onclick="navTo('#/chat?q=' + encodeURIComponent('Suggest a learning order for ${t.name}.'))">
+                Ask learning order
+              </button>
+              <button class="pill" onclick="navTo('#/chat?q=' + encodeURIComponent('Recommend resources for ${t.name}.'))">
+                Ask resources
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // STUDY PLAN
+  if(path === "/plan"){
+    const studentId = sess.studentId;
+    const days = Number(q.get("days") || "7") || 7;
+    const sp = generateStudyPlan(db, studentId, days);
+
+    // Persist checkbox state in localStorage
+    const planKey = `utm_ai_ta_plan_${studentId}_${days}`;
+    let cached = null;
+    try{ cached = JSON.parse(localStorage.getItem(planKey) || "null"); }catch{ cached = null; }
+    const plan = Array.isArray(cached?.plan) ? cached.plan : sp.plan;
+
+    function savePlan(newPlan){
+      localStorage.setItem(planKey, JSON.stringify({ plan: newPlan }));
+    }
+
+    app.innerHTML = `
+      <div class="card">
+        <div class="row">
+          <div>
+            <div class="h2">Personalized Study Plan</div>
+            <div class="tiny muted" style="margin-top:6px;">
+              NeedStudyPlan(S) = ${sp.required ? "TRUE (weak topics detected)" : "FALSE (no obvious weak topics)"}
+            </div>
+          </div>
+          <div class="btnRow">
+            <button onclick="navTo('#/dashboard')">Back</button>
+            <button onclick="navTo('#/chat?q=' + encodeURIComponent('How should I execute this study plan efficiently?'))">Ask Tutor</button>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:12px;">
+          <div class="row" style="align-items:flex-end;">
+            <div style="flex:1;">
+              <div class="tiny muted">Plan days</div>
+              <select id="daysSel" style="margin-top:8px;">
+                ${[3,5,7,10,14].map(x => `<option value="${x}" ${x===days?"selected":""}>${x}</option>`).join("")}
+              </select>
+            </div>
+            <div class="btnRow">
+              <button class="primary" id="regenBtn">Regenerate</button>
+              <button id="resetBtn">Reset tasks</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="h3" style="margin-top:12px;">Weak Topics Used</div>
+        <div class="hr"></div>
+        <div id="weakUsed"></div>
+
+        <div class="h3" style="margin-top:12px;">Timeline</div>
+        <div class="hr"></div>
+        <div id="timeline"></div>
+      </div>
+    `;
+
+    const weakUsed = document.getElementById("weakUsed");
+    if(sp.weakTopics.length === 0){
+      weakUsed.innerHTML = `<div class="muted">None.</div>`;
+    }else{
+      weakUsed.innerHTML = sp.weakTopics.slice(0,5).map(w => `
+        <div class="card row clickRow" onclick="navTo('#/topic?id=${encodeURIComponent(w.topicId)}')">
+          <div>
+            <div style="font-weight:900;">${escapeHtml(w.topicName)}</div>
+            <div class="tiny muted">Score: ${w.score}</div>
+          </div>
+          <span class="${badgeClass(w.severity)}">${w.severity}</span>
+        </div>
+      `).join("");
+    }
+
+    const timeline = document.getElementById("timeline");
+
+    function renderTimeline(planState){
+      if(planState.length === 0){
+        timeline.innerHTML = `<div class="muted">No plan items.</div>`;
+        return;
+      }
+      const allTasks = planState.flatMap(d => d.tasks);
+      const doneCount = allTasks.filter(t => t.done).length;
+      const total = allTasks.length;
+
+      const header = `
+        <div class="card" style="margin-bottom:12px;">
+          <div class="row">
+            <div><b>Progress</b></div>
+            <div class="muted">${doneCount} / ${total}</div>
+          </div>
+        </div>
+      `;
+
+      const body = planState.map((d, dayIdx) => `
+        <div class="card" style="margin-bottom:12px;">
+          <div class="row" style="flex-wrap:wrap;">
+            <div>
+              <div class="tiny muted">Day ${d.day} · ${d.estMinutes} min</div>
+              <div style="font-weight:900;">${escapeHtml(d.title)}</div>
+            </div>
+            <div class="btnRow">
+              <button onclick="navTo('#/topic?id=${encodeURIComponent(d.topicId)}')">Open topic</button>
+            </div>
+          </div>
+          <div class="hr"></div>
+          ${d.tasks.map((t, taskIdx) => `
+            <label style="display:flex;gap:10px;align-items:center;margin:8px 0;">
+              <input type="checkbox" ${t.done ? "checked" : ""} data-day="${dayIdx}" data-task="${taskIdx}" />
+              <span style="text-decoration:${t.done ? "line-through" : "none"};opacity:${t.done ? 0.6 : 1};">${escapeHtml(t.label)}</span>
+            </label>
+          `).join("")}
+        </div>
+      `).join("");
+
+      timeline.innerHTML = header + body;
+
+      timeline.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+        cb.addEventListener("change", (e) => {
+          const el = e.target;
+          const di = Number(el.getAttribute("data-day"));
+          const ti = Number(el.getAttribute("data-task"));
+          const next = planState.map((day, i) => {
+            if(i !== di) return day;
+            return {
+              ...day,
+              tasks: day.tasks.map((tt, j) => j === ti ? { ...tt, done: !tt.done } : tt)
+            };
+          });
+          savePlan(next);
+          renderTimeline(next);
+        });
+      });
+    }
+
+    renderTimeline(plan);
+
+    document.getElementById("regenBtn").onclick = () => {
+      const sel = document.getElementById("daysSel").value;
+      localStorage.removeItem(planKey);
+      navTo(`#/plan?days=${encodeURIComponent(sel)}`);
+    };
+    document.getElementById("resetBtn").onclick = () => {
+      const reset = plan.map(d => ({ ...d, tasks: d.tasks.map(t => ({ ...t, done:false })) }));
+      savePlan(reset);
+      renderTimeline(reset);
+    };
+    document.getElementById("daysSel").onchange = (e) => {
+      const v = e.target.value;
+      navTo(`#/plan?days=${encodeURIComponent(v)}`);
+    };
+
+    return;
+  }
+
+  // CHATBOT
+  if(path === "/chat"){
+    const studentId = sess.studentId;
+    const qmsg = q.get("q") || "";
+    const chat = db.chat[studentId] || [];
+
+    if(chat.length === 0){
+      chat.push({ role:"assistant", text:"Hello! I can help with: weak topics, study plan, and topic resources. What would you like to do first?" });
+      db.chat[studentId] = chat;
+      saveDB(db);
+    }
+
+    app.innerHTML = `
+      <div class="card">
+        <div class="row">
+          <div>
+            <div class="h2">AI Chatbot</div>
+            <div class="tiny muted" style="margin-top:6px;">
+              Offline prototype: rule/intent-driven dialogue (no external model required).
+            </div>
+          </div>
+          <div class="btnRow">
+            <button onclick="navTo('#/dashboard')">Back</button>
+            <button onclick="navTo('#/weakness')">Weakness</button>
+            <button onclick="navTo('#/plan')">Study Plan</button>
+          </div>
+        </div>
+
+        <div style="margin-top:12px;" class="chatBox" id="chatBox"></div>
+
+        <div class="btnRow" style="margin-top:10px;">
+          <button class="pill" onclick="quickSend('weak topics')">Weak topics</button>
+          <button class="pill" onclick="quickSend('study plan')">7-day plan</button>
+          <button class="pill" onclick="quickSend('recommend ML_Regression resources')">Resources (ML_Regression)</button>
+        </div>
+
+        <div class="row" style="margin-top:10px;align-items:stretch;">
+          <input id="msgInput" placeholder="Type: weak topics / study plan / recommend ML_Regression resources" />
+          <button class="primary" id="sendBtn" style="min-width:110px;">Send</button>
+        </div>
+
+        <div class="tiny muted" style="margin-top:10px;">
+          Tip: Clicking “Ask Tutor” on a Topic Detail page will auto-send a question here.
+        </div>
+      </div>
+    `;
+
+    const chatBox = document.getElementById("chatBox");
+
+    function renderChat(){
+      const db2 = loadDB();
+      const hist = db2.chat[studentId] || [];
+      chatBox.innerHTML = hist.map(m => `
+        <div class="bubbleRow ${m.role === "user" ? "user" : ""}">
+          <div class="bubble ${m.role === "user" ? "user" : ""}">${escapeHtml(m.text)}</div>
+        </div>
+      `).join("");
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function send(msg){
+      const db2 = loadDB();
+      const hist = db2.chat[studentId] || [];
+      hist.push({ role:"user", text: msg });
+      const rep = chatbotReply(db2, studentId, msg);
+      hist.push({ role:"assistant", text: rep });
+      db2.chat[studentId] = hist;
+      saveDB(db2);
+      renderChat();
+    }
+
+    window.quickSend = (msg) => send(msg);
+
+    document.getElementById("sendBtn").onclick = () => {
+      const input = document.getElementById("msgInput");
+      const msg = input.value.trim();
+      if(!msg) return;
+      input.value = "";
+      send(msg);
+    };
+
+    document.getElementById("msgInput").addEventListener("keydown", (e) => {
+      if(e.key === "Enter"){
+        e.preventDefault();
+        document.getElementById("sendBtn").click();
+      }
+    });
+
+    renderChat();
+
+    if(qmsg){
+      const clean = "#/chat";
+      setTimeout(() => {
+        send(qmsg);
+        location.hash = clean;
+      }, 0);
+    }
+    return;
+  }
+
+  // fallback
+  navTo("#/dashboard");
+}
+
+/* =========================
+ * Helpers
+ * ========================= */
+function escapeHtml(s){
+  return String(s)
+    .replaceAll("&","&amp;")
+    .replaceAll("<","&lt;")
+    .replaceAll(">","&gt;")
+    .replaceAll('"',"&quot;")
+    .replaceAll("'","&#39;");
+}
+function escapeAttr(s){ return escapeHtml(s); }
+
+/* =========================
+ * Boot
+ * ========================= */
+window.addEventListener("hashchange", render);
+window.addEventListener("load", () => {
+  if(!location.hash) location.hash = "#/login";
+  render();
+});
+</script>
+</body>
+</html>
